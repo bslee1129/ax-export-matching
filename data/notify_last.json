@@ -1,10 +1,10 @@
 {
- "at": "2026-12-07T09:06:15",
- "trigger": "push",
- "data_commit": "a3b7a47",
- "subscribers": 2,
- "sent": 0,
- "new_items": 0,
+ "at": "2026-12-07T13:40:53",
+ "trigger": "schedule",
+ "data_commit": "4c6ea64",
+ "subscribers": 3,
+ "sent": 1,
+ "new_items": 66,
  "error": null,
  "skipped": false
 }
