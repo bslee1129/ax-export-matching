@@ -1,13 +1,13 @@
 {
- "updated_at": "2026-12-10T20:39:36",
+ "updated_at": "2026-12-11T21:22:34",
  "last_run": {
-  "started_at": "2026-12-10T20:32:23",
-  "finished_at": "2026-12-10T20:39:31",
-  "n_new": 8,
-  "n_analyzed": 8
+  "started_at": "2026-12-11T21:18:20",
+  "finished_at": "2026-12-11T21:22:29",
+  "n_new": 0,
+  "n_analyzed": 2
  },
- "count_open": 241,
- "count_dups": 12,
+ "count_open": 237,
+ "count_dups": 10,
  "notify_url": "",
  "count_total": 640,
  "fields": [
