@@ -34,7 +34,7 @@ REPO = "bslee1129/ax-export-matching"
 BRANCH = "main"
 API = "https://api.github.com"
 TOKEN_FILE = BASE / "github_token.txt"
-UPLOAD = ["data/ax_notices.db", "docs/data/notices.json", "docs/data/chunks.json", "docs/data/meta.json"]
+UPLOAD = ["data/ax_notices.db.gz", "docs/data/notices.json", "docs/data/chunks.json", "docs/data/meta.json"]
 
 
 def _session(insecure: bool):
@@ -270,14 +270,22 @@ def auto_wait() -> bool:
 
 
 def download_db(s):
-    """GitHub 의 최신 공고 DB 받기 (매일 자동 수집 결과와 합치기 위해)"""
-    url = f"https://github.com/{REPO}/raw/{BRANCH}/data/ax_notices.db"
-    r = s.get(url, timeout=120)
-    r.raise_for_status()
-    p = BASE / "data" / "ax_notices.db"
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_bytes(r.content)
-    print(f"  ✓ 최신 DB 받음 ({len(r.content) / 1e6:.1f} MB)")
+    """GitHub 의 최신 공고 DB 받기 (매일 자동 수집 결과와 합치기 위해)
+    서버 수집본(ax_notices.db)과 PC 업로드 압축본(ax_notices.db.gz) 중 더 최근 것을 사용"""
+    d = BASE / "data"
+    d.mkdir(parents=True, exist_ok=True)
+    got = []
+    for name in ("ax_notices.db", "ax_notices.db.gz"):
+        r = s.get(f"https://github.com/{REPO}/raw/{BRANCH}/data/{name}", timeout=180)
+        if r.status_code == 404:
+            continue
+        r.raise_for_status()
+        (d / name).write_bytes(r.content)
+        got.append(f"{name} {len(r.content) / 1e6:.1f} MB")
+    sys.path.insert(0, str(BASE))
+    import ax_db
+    ax_db.restore_latest()
+    print(f"  ✓ 최신 DB 받음 ({', '.join(got)})")
 
 
 class TokenError(Exception):
@@ -395,6 +403,8 @@ def upload(s, token: str, message: str):
             raise TokenError(f"GitHub 권한 오류({r.status_code}): {r.text[:150]}")
         if r.status_code == 404:
             return {}
+        if r.status_code >= 400:
+            print(f"  [!] GitHub 응답 {r.status_code}: {r.text[:200]}")
         r.raise_for_status()
         return r.json()
 
@@ -409,6 +419,12 @@ def upload(s, token: str, message: str):
         c.close()
     except Exception:
         pass
+    # 공고 DB 는 압축해서 올림 (40MB 넘으면 GitHub API 가 422 로 거절 → 압축하면 약 1/4)
+    if (BASE / "data" / "ax_notices.db").exists():
+        sys.path.insert(0, str(BASE))
+        import ax_db
+        gz = ax_db.write_gz(BASE / "data" / "ax_notices.db", BASE / "data" / "ax_notices.db.gz")
+        print(f"  - 공고 DB 압축 ({(BASE / 'data' / 'ax_notices.db').stat().st_size / 1e6:.1f} MB → {gz.stat().st_size / 1e6:.1f} MB)")
 
     for attempt in range(3):
         ref = call("GET", f"git/ref/heads/{BRANCH}")

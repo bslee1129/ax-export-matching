@@ -19,6 +19,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("AX_DATA_DIR") or (BASE_DIR / "data"))
 DB_PATH = DATA_DIR / "ax_notices.db"
+DB_GZ = DATA_DIR / "ax_notices.db.gz"      # PC 업로드용 압축본 (GitHub API 파일 크기 제한 때문에 압축해서 올림)
 FILES_DIR = DATA_DIR / "files"
 
 SCHEMA = """
@@ -83,8 +84,62 @@ CREATE TABLE IF NOT EXISTS runs (
 """
 
 
+def _last_run(path: Path) -> str:
+    """DB 안의 마지막 수집 시각 (어느 쪽이 더 최신인지 비교용)"""
+    try:
+        c = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            return c.execute("SELECT MAX(started_at) FROM runs").fetchone()[0] or ""
+        finally:
+            c.close()
+    except Exception:
+        return ""
+
+
+_RESTORED = False
+
+
+def restore_latest(db: Path = DB_PATH, gz: Path = DB_GZ) -> bool:
+    """GitHub 에는 공고 DB 가 두 형태로 있을 수 있음
+       - ax_notices.db    : 서버 자동 수집(GitHub Actions)이 올린 것
+       - ax_notices.db.gz : PC 수집이 압축해서 올린 것
+    둘 중 마지막 수집이 더 최근인 쪽을 ax_notices.db 로 사용 (PC·서버 수집 결과가 서로 덮어쓰지 않게)"""
+    import gzip
+    import shutil
+    gz, db = Path(gz), Path(db)
+    if not gz.exists():
+        return False
+    tmp = db.with_name(db.name + ".from-gz")
+    try:
+        with gzip.open(gz, "rb") as f, open(tmp, "wb") as o:
+            shutil.copyfileobj(f, o)
+        if _last_run(tmp) > _last_run(db):
+            os.replace(tmp, db)
+            return True
+    except Exception:
+        pass
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    return False
+
+
+def write_gz(db: Path = DB_PATH, gz: Path = DB_GZ) -> Path:
+    """공고 DB 압축본 만들기 (GitHub 업로드용)"""
+    import gzip
+    import shutil
+    with open(db, "rb") as f, open(gz, "wb") as raw, \
+            gzip.GzipFile(filename="ax_notices.db", mode="wb", fileobj=raw, mtime=0) as o:
+        shutil.copyfileobj(f, o)
+    return Path(gz)
+
+
 def connect(path: Path | str = DB_PATH) -> sqlite3.Connection:
+    global _RESTORED
     Path(path).parent.mkdir(parents=True, exist_ok=True)
+    if not _RESTORED and Path(path) == DB_PATH:    # 프로그램마다 처음 한 번: 압축본이 더 최신이면 그것으로
+        _RESTORED = True
+        restore_latest()
     con = sqlite3.connect(str(path), check_same_thread=False, timeout=15)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
