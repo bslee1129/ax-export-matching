@@ -1,15 +1,13 @@
 {
  "subs": {
   "1c1748e83170c8d8": {
-   "last": "2026-12-11",
+   "last": "2026-12-14",
    "sent": [
     "202604-0004",
     "202612-0001",
     "AT-8192",
     "AT-8210",
-    "AT-8238",
     "AT-8239",
-    "AT-8240",
     "BIZ-PBLN_000000000116741",
     "BIZ-PBLN_000000000120805",
     "BIZ-PBLN_000000000122801",
@@ -55,8 +53,6 @@
     "KOTRA-26CN0TK",
     "KOTRA-26CN0U1",
     "KOTRA-26ED00E",
-    "KOTRA-26ED01G",
-    "KOTRA-26EX048",
     "KOTRA-26EX04D",
     "KOTRA-26PC00B",
     "KOTRA-26PC00N",
@@ -71,11 +67,11 @@
     "KOTRA-26SS00F",
     "KOTRA-26TF003",
     "KOTRA-26TF00Q",
-    "KOTRA-26TF00R",
     "KOTRA-26TF00Y",
     "KOTRA-26TF012",
     "KOTRA-26TF02M",
-    "KOTRA-26TF03K"
+    "KOTRA-26TF03K",
+    "KOTRA-26TF03M"
    ],
    "since": "2026-12-07"
   },
