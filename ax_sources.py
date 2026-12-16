@@ -329,14 +329,24 @@ class Bizinfo(Source):
     max_pages = 30
 
     def list_open(self, sess, max_pages=None, log=print):
+        import requests
         out, seen = [], set()
         for page in range(1, (max_pages or self.max_pages) + 1):
-            r = eng._get(sess, self.home, params={"hashCode": "07", "cpage": page, "schEndAt": "N"})
-            rows = [x for x in parse_bizinfo_list(r.text) if x.project_no not in seen]
+            try:
+                r = eng._get(sess, self.home, params={"hashCode": "07", "cpage": page, "schEndAt": "N"})
+            except requests.exceptions.HTTPError as e:
+                # 기업마당은 마지막 페이지를 넘기면 빈 목록 대신 404를 반환함
+                if page > 1 and e.response is not None and e.response.status_code == 404:
+                    break
+                raise
+            raw = parse_bizinfo_list(r.text)
+            rows = [x for x in raw if x.project_no not in seen]
             if not rows:
                 break
             seen.update(x.project_no for x in rows)
             out += rows
+            if len(raw) < 15:
+                break
         return out
 
     def fetch_detail(self, sess, n):
