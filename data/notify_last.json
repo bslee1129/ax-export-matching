@@ -1,7 +1,7 @@
 {
- "at": "2026-12-20T11:32:15",
- "trigger": "schedule",
- "data_commit": "c4aa341",
+ "at": "2026-12-21T09:12:26",
+ "trigger": "push",
+ "data_commit": "3ccff96",
  "subscribers": 4,
  "sent": 0,
  "new_items": 0,
