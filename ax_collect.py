@@ -120,7 +120,7 @@ def collect(max_pages: int = 3, force: bool = False, insecure: bool = False, ca_
     con = ax_db.connect(db_path)
     n_new = n_an = n_list = 0
     keys = [k for k in ax_sources.ORDER if not sources or k in sources]
-    known = {r["project_no"]: dict(r) for r in con.execute("SELECT project_no, title, status, attachments_json FROM notices")}
+    known = {r["project_no"]: dict(r) for r in con.execute("SELECT project_no, title, status, receipt_end, attachments_json FROM notices")}
     try:
         for si, key in enumerate(keys, 1):
             src = ax_sources.SOURCES[key]
@@ -148,17 +148,32 @@ def collect(max_pages: int = 3, force: bool = False, insecure: bool = False, ca_
             con.commit()
 
             retry_later = []
+            consec_conn_err = 0
+            CONN_ERRS = ("ConnectTimeout", "ConnectionError", "ReadTimeout", "Timeout", "ChunkedEncodingError")
             for i, n in enumerate(open_, 1):
                 if i % 25 == 0:
-                    L(f"  … {i}/{len(open_)} 확인 중 (바뀐 공고만 분석)")
+                    L(f"  … {i}/{len(open_)} 확인 중 (신규·변경 공고만 분석)")
+                prev = known.get(n.project_no)
+                if prev and not force:
+                    _, list_end = eng._parse_period(n.period)
+                    list_end_s = list_end.isoformat() if list_end else None
+                    # 이미 분석된 공고이고 제목·마감일이 그대로면 상세 페이지를 매번 다시 조회하지 않음 (연속 접속 차단 방지)
+                    if (prev.get("title") or "").strip() == (n.title or "").strip() and (
+                        not list_end_s or prev.get("receipt_end") == list_end_s
+                    ):
+                        if "접수중" not in (prev["status"] or ""):
+                            ax_db.update_status(con, n.project_no, "접수중", "", _now())
+                            con.commit()
+                        continue
                 try:
                     src.fetch_detail(sess, n)
+                    consec_conn_err = 0
                     att_names = [a["name"] for a in n.attachments]
-                    prev = known.get(n.project_no)
                     prev_att = [a["name"] for a in (json.loads(prev["attachments_json"] or "[]") if prev else [])]
                     if prev and not force and prev_att == att_names:
                         if "접수중" not in (prev["status"] or ""):
                             ax_db.update_status(con, n.project_no, "접수중", "", _now())
+                            con.commit()
                         continue
                     L(f"  ({i}/{len(open_)}) 분석: {n.title[:40]}")
                     ndir = ax_db.FILES_DIR / n.project_no
@@ -188,12 +203,19 @@ def collect(max_pages: int = 3, force: bool = False, insecure: bool = False, ca_
                         raise
                     L(f"      ! 오류: {type(e).__name__}: {str(e)[:120]} — 끝에서 한 번 더 시도합니다")
                     retry_later.append(n)
+                    if type(e).__name__ in CONN_ERRS:
+                        consec_conn_err += 1
+                        if consec_conn_err >= 3:
+                            L(f"  ! {src.name} 연속 접속 지연(3회) — 서버 일시 차단 가능성으로 남은 공고는 다음 수집 때 확인합니다")
+                            break
             # 연결이 끊겨 실패한 공고는 잠시 쉬었다가 한 번 더 (그래도 실패하면 다음 수집 때 다시 분석)
-            if retry_later:
+            if retry_later and consec_conn_err < 3:
                 time.sleep(20)
+                retry_conn_err = 0
                 for n in retry_later:
                     try:
                         src.fetch_detail(sess, n)
+                        retry_conn_err = 0
                         ndir = ax_db.FILES_DIR / n.project_no
                         raw = src.download(sess, n, ndir) if n.attachments else []
                         files = [p for p in eng.expand_files(raw) if p.suffix.lower() in eng.DOC_EXT]
@@ -214,6 +236,11 @@ def collect(max_pages: int = 3, force: bool = False, insecure: bool = False, ca_
                         L(f"  ✓ 재시도 성공: {n.title[:40]}")
                     except Exception as e:
                         L(f"  - 재시도 실패: {n.title[:40]} ({type(e).__name__}) — 다음 수집 때 다시 분석합니다")
+                        if type(e).__name__ in CONN_ERRS:
+                            retry_conn_err += 1
+                            if retry_conn_err >= 2:
+                                L(f"  ! {src.name} 재시도 중 연속 접속 지연 — 다음 수집 때 다시 확인합니다")
+                                break
         ax_dedup.mark_duplicates(con, log=L)
         L(f"[완료] 신규 {n_new}건 · 분석 {n_an}건")
     except Exception as e:
