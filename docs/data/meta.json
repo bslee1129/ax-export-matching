@@ -1,15 +1,15 @@
 {
- "updated_at": "2026-12-28T12:33:21",
+ "updated_at": "2026-12-29T14:25:56",
  "last_run": {
-  "started_at": "2026-12-28T12:15:36",
-  "finished_at": "2026-12-28T12:33:15",
-  "n_new": 1,
-  "n_analyzed": 1
+  "started_at": "2026-12-29T13:55:54",
+  "finished_at": "2026-12-29T14:25:51",
+  "n_new": 0,
+  "n_analyzed": 0
  },
  "count_open": 211,
  "count_dups": 13,
  "notify_url": "",
- "count_total": 596,
+ "count_total": 591,
  "fields": [
   "물류비",
   "해외전시·박람회",
